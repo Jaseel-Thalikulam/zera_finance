@@ -1,0 +1,545 @@
+/**
+ * WealthOS - Domain Enums
+ * Centralized enumerations for all core financial and system entities.
+ */
+
+export enum Currency {
+  INR = 'INR',
+  USD = 'USD',
+  EUR = 'EUR',
+  GBP = 'GBP',
+  AED = 'AED',
+  SGD = 'SGD',
+}
+
+export enum AccountType {
+  BANK_ACCOUNT = 'BANK_ACCOUNT',
+  CASH = 'CASH',
+  DIGITAL_WALLET = 'DIGITAL_WALLET',
+  CREDIT_CARD = 'CREDIT_CARD',
+}
+
+export enum CategoryType {
+  INCOME = 'INCOME',
+  EXPENSE = 'EXPENSE',
+}
+
+export enum TransactionType {
+  INCOME = 'INCOME',
+  EXPENSE = 'EXPENSE',
+  TRANSFER = 'TRANSFER',
+  REFUND = 'REFUND',
+  ADJUSTMENT = 'ADJUSTMENT',
+}
+
+export enum TransactionSource {
+  MANUAL = 'MANUAL',
+  STATEMENT_IMPORT = 'STATEMENT_IMPORT',
+  SYSTEM = 'SYSTEM',
+  RECURRING = 'RECURRING',
+}
+
+export enum TransactionStatus {
+  POSTED = 'POSTED',
+  PENDING = 'PENDING',
+  CLEARED = 'CLEARED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum TransferStatus {
+  COMPLETED = 'COMPLETED',
+  PENDING = 'PENDING',
+  CANCELLED = 'CANCELLED',
+  REVERSED = 'REVERSED',
+}
+
+export enum ImportFileType {
+  CSV = 'CSV',
+  XLSX = 'XLSX',
+  XLS = 'XLS',
+}
+
+export enum ImportBatchStatus {
+  UPLOADED = 'UPLOADED',
+  PARSED = 'PARSED',
+  PREVIEW_READY = 'PREVIEW_READY',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+  REVERTED = 'REVERTED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum DuplicateStatus {
+  EXACT_DUPLICATE = 'EXACT_DUPLICATE',
+  POSSIBLE_DUPLICATE = 'POSSIBLE_DUPLICATE',
+  UNIQUE = 'UNIQUE',
+  INVALID = 'INVALID',
+}
+
+export enum StatementClassification {
+  PURCHASE = 'PURCHASE',
+  INCOME = 'INCOME',
+  REFUND = 'REFUND',
+  BILL_PAYMENT = 'BILL_PAYMENT',
+  INTERNAL_TRANSFER = 'INTERNAL_TRANSFER',
+  REVERSAL = 'REVERSAL',
+  CASHBACK = 'CASHBACK',
+  UNCERTAIN = 'UNCERTAIN',
+}
+
+export enum AuditEntityType {
+  USER = 'USER',
+  SESSION = 'SESSION',
+  ACCOUNT = 'ACCOUNT',
+  CATEGORY = 'CATEGORY',
+  TRANSACTION = 'TRANSACTION',
+  TRANSFER_GROUP = 'TRANSFER_GROUP',
+  IMPORT_BATCH = 'IMPORT_BATCH',
+  BUDGET = 'BUDGET',
+  RECURRING_TRANSACTION = 'RECURRING_TRANSACTION',
+  RECURRING_OCCURRENCE = 'RECURRING_OCCURRENCE',
+  SUBSCRIPTION = 'SUBSCRIPTION',
+  LOAN = 'LOAN',
+  LOAN_REPAYMENT = 'LOAN_REPAYMENT',
+  INVESTMENT_HOLDING = 'INVESTMENT_HOLDING',
+  INVESTMENT_TRANSACTION = 'INVESTMENT_TRANSACTION',
+  INVESTMENT_VALUATION = 'INVESTMENT_VALUATION',
+  ASSET = 'ASSET',
+  FINANCIAL_GOAL = 'FINANCIAL_GOAL',
+  GOAL_CONTRIBUTION = 'GOAL_CONTRIBUTION',
+  PURCHASE_SCENARIO = 'PURCHASE_SCENARIO',
+  AI_CONVERSATION = 'AI_CONVERSATION',
+  AI_MESSAGE = 'AI_MESSAGE',
+  AI_PROPOSAL = 'AI_PROPOSAL',
+  AI_ACTION = 'AI_ACTION',
+  AI_FILE = 'AI_FILE',
+}
+
+export enum AuditAction {
+  CREATE = 'CREATE',
+  UPDATE = 'UPDATE',
+  DELETE = 'DELETE',
+  REVERSE = 'REVERSE',
+  ARCHIVE = 'ARCHIVE',
+  IMPORT = 'IMPORT',
+  LOGIN = 'LOGIN',
+  LOGOUT = 'LOGOUT',
+}
+
+export enum UserRole {
+  USER = 'USER',
+  ADMIN = 'ADMIN',
+}
+
+export enum BudgetPeriodType {
+  MONTHLY = 'MONTHLY',
+}
+
+export enum BudgetStatus {
+  ACTIVE = 'ACTIVE',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum BudgetSpendingStatus {
+  UNDER_BUDGET = 'UNDER_BUDGET',
+  APPROACHING_LIMIT = 'APPROACHING_LIMIT',
+  BUDGET_EXHAUSTED = 'BUDGET_EXHAUSTED',
+  OVER_BUDGET = 'OVER_BUDGET',
+}
+
+export enum BudgetRolloverOverspendPolicy {
+  RESET_TO_ZERO = 'RESET_TO_ZERO',
+  DEDUCT_FROM_NEXT = 'DEDUCT_FROM_NEXT',
+}
+
+export enum RecurrenceFrequency {
+  DAILY = 'DAILY',
+  WEEKLY = 'WEEKLY',
+  BIWEEKLY = 'BIWEEKLY',
+  MONTHLY = 'MONTHLY',
+  QUARTERLY = 'QUARTERLY',
+  SEMI_ANNUAL = 'SEMI_ANNUAL',
+  YEARLY = 'YEARLY',
+  CUSTOM_DAYS = 'CUSTOM_DAYS',
+}
+
+export enum RecurrenceExecutionMode {
+  AUTOMATIC = 'AUTOMATIC',
+  MANUAL = 'MANUAL',
+}
+
+export enum RecurrenceMissedPolicy {
+  GENERATE_MISSED = 'GENERATE_MISSED',
+  SKIP_MISSED = 'SKIP_MISSED',
+  REQUIRE_MANUAL_CONFIRMATION = 'REQUIRE_MANUAL_CONFIRMATION',
+}
+
+export enum RecurringStatus {
+  ACTIVE = 'ACTIVE',
+  PAUSED = 'PAUSED',
+  CANCELLED = 'CANCELLED',
+  COMPLETED = 'COMPLETED',
+}
+
+export enum OccurrenceStatus {
+  UPCOMING = 'UPCOMING',
+  DUE = 'DUE',
+  PROCESSING = 'PROCESSING',
+  GENERATED = 'GENERATED',
+  SKIPPED = 'SKIPPED',
+  FAILED = 'FAILED',
+}
+
+export enum SubscriptionStatus {
+  ACTIVE = 'ACTIVE',
+  PAUSED = 'PAUSED',
+  CANCELLED = 'CANCELLED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum LoanType {
+  PERSONAL = 'PERSONAL',
+  HOME = 'HOME',
+  VEHICLE = 'VEHICLE',
+  EDUCATION = 'EDUCATION',
+  GOLD = 'GOLD',
+  BUSINESS = 'BUSINESS',
+  OTHER_SECURED = 'OTHER_SECURED',
+  OTHER_UNSECURED = 'OTHER_UNSECURED',
+}
+
+export enum InterestCalculationMethod {
+  REDUCING_BALANCE = 'REDUCING_BALANCE',
+  FIXED_RATE = 'FIXED_RATE',
+}
+
+export enum LoanStatus {
+  ACTIVE = 'ACTIVE',
+  PAID_OFF = 'PAID_OFF',
+  OVERDUE = 'OVERDUE',
+  PAUSED = 'PAUSED',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum LoanInstallmentStatus {
+  PENDING = 'PENDING',
+  DUE = 'DUE',
+  PARTIAL = 'PARTIAL',
+  PAID = 'PAID',
+  OVERDUE = 'OVERDUE',
+  SKIPPED = 'SKIPPED',
+}
+
+export enum PrepaymentStrategy {
+  REDUCE_TENURE = 'REDUCE_TENURE',
+  REDUCE_EMI = 'REDUCE_EMI',
+}
+
+export enum LoanPaymentType {
+  EMI = 'EMI',
+  PARTIAL_EMI = 'PARTIAL_EMI',
+  PREPAYMENT = 'PREPAYMENT',
+  CLOSURE = 'CLOSURE',
+  LATE_FEE = 'LATE_FEE',
+}
+
+export enum LoanRepaymentStatus {
+  COMPLETED = 'COMPLETED',
+  REVERSED = 'REVERSED',
+}
+
+export enum InvestmentAssetClass {
+  EQUITY = 'EQUITY',
+  MUTUAL_FUND = 'MUTUAL_FUND',
+  FIXED_INCOME = 'FIXED_INCOME',
+  RETIREMENT = 'RETIREMENT',
+  PHYSICAL_ALTERNATIVE = 'PHYSICAL_ALTERNATIVE',
+}
+
+export enum InvestmentInstrumentType {
+  STOCK = 'STOCK',
+  ETF = 'ETF',
+  EQUITY_MF = 'EQUITY_MF',
+  DEBT_MF = 'DEBT_MF',
+  HYBRID_MF = 'HYBRID_MF',
+  INDEX_MF = 'INDEX_MF',
+  FIXED_DEPOSIT = 'FIXED_DEPOSIT',
+  RECURRING_DEPOSIT = 'RECURRING_DEPOSIT',
+  BOND = 'BOND',
+  GOVT_SECURITY = 'GOVT_SECURITY',
+  EPF = 'EPF',
+  PPF = 'PPF',
+  NPS = 'NPS',
+  GOLD = 'GOLD',
+  REAL_ESTATE = 'REAL_ESTATE',
+  OTHER = 'OTHER',
+}
+
+export enum CostBasisMethod {
+  WEIGHTED_AVERAGE = 'WEIGHTED_AVERAGE',
+  FIFO = 'FIFO',
+}
+
+export enum InvestmentHoldingStatus {
+  ACTIVE = 'ACTIVE',
+  CLOSED = 'CLOSED',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum InvestmentTransactionType {
+  BUY = 'BUY',
+  SELL = 'SELL',
+  CONTRIBUTION = 'CONTRIBUTION',
+  WITHDRAWAL = 'WITHDRAWAL',
+  DIVIDEND = 'DIVIDEND',
+  INTEREST = 'INTEREST',
+  BONUS = 'BONUS',
+  SPLIT = 'SPLIT',
+  TRANSFER_IN = 'TRANSFER_IN',
+  TRANSFER_OUT = 'TRANSFER_OUT',
+  ADJUSTMENT = 'ADJUSTMENT',
+}
+
+export enum InvestmentTransactionStatus {
+  COMPLETED = 'COMPLETED',
+  REVERSED = 'REVERSED',
+}
+
+export enum CompoundingFrequency {
+  MONTHLY = 'MONTHLY',
+  QUARTERLY = 'QUARTERLY',
+  SEMI_ANNUAL = 'SEMI_ANNUAL',
+  YEARLY = 'YEARLY',
+  SIMPLE = 'SIMPLE',
+}
+
+export enum AssetType {
+  PHYSICAL_GOLD = 'PHYSICAL_GOLD',
+  DIGITAL_GOLD = 'DIGITAL_GOLD',
+  REAL_ESTATE = 'REAL_ESTATE',
+  RETIREMENT_EPF = 'RETIREMENT_EPF',
+  RETIREMENT_PPF = 'RETIREMENT_PPF',
+  RETIREMENT_NPS = 'RETIREMENT_NPS',
+  FIXED_DEPOSIT = 'FIXED_DEPOSIT',
+  OTHER = 'OTHER',
+}
+
+export enum AssetStatus {
+  ACTIVE = 'ACTIVE',
+  SOLD = 'SOLD',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum GoalType {
+  EMERGENCY_FUND = 'EMERGENCY_FUND',
+  HOME_DOWN_PAYMENT = 'HOME_DOWN_PAYMENT',
+  RETIREMENT = 'RETIREMENT',
+  EDUCATION = 'EDUCATION',
+  VACATION = 'VACATION',
+  VEHICLE = 'VEHICLE',
+  WEDDING = 'WEDDING',
+  DEBT_PAYOFF = 'DEBT_PAYOFF',
+  WEALTH_MILESTONE = 'WEALTH_MILESTONE',
+  OTHER = 'OTHER',
+}
+
+export enum GoalPriority {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+  CRITICAL = 'CRITICAL',
+}
+
+export enum GoalStatus {
+  ACTIVE = 'ACTIVE',
+  PAUSED = 'PAUSED',
+  ACHIEVED = 'ACHIEVED',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum GoalHealthStatus {
+  ON_TRACK = 'ON_TRACK',
+  AT_RISK = 'AT_RISK',
+  BEHIND = 'BEHIND',
+  ACHIEVED = 'ACHIEVED',
+}
+
+export enum GoalContributionType {
+  CASH = 'CASH',
+  INVESTMENT = 'INVESTMENT',
+  MANUAL_ADJUSTMENT = 'MANUAL_ADJUSTMENT',
+  WITHDRAWAL = 'WITHDRAWAL',
+  TRANSFER = 'TRANSFER',
+}
+
+export enum GoalContributionStatus {
+  POSTED = 'POSTED',
+  REVERSED = 'REVERSED',
+}
+
+export enum PurchaseCategory {
+  CAR = 'CAR',
+  HOME = 'HOME',
+  OTHER = 'OTHER',
+}
+
+export enum AffordabilityClassification {
+  COMFORTABLE = 'COMFORTABLE',
+  MANAGEABLE = 'MANAGEABLE',
+  STRETCHED = 'STRETCHED',
+  NOT_RECOMMENDED = 'NOT_RECOMMENDED',
+  INSUFFICIENT_DATA = 'INSUFFICIENT_DATA',
+}
+
+export enum DataConfidence {
+  HIGH = 'HIGH',
+  MEDIUM = 'MEDIUM',
+  LOW = 'LOW',
+}
+
+export enum RecommendationPriority {
+  HIGH = 'HIGH',
+  MEDIUM = 'MEDIUM',
+  LOW = 'LOW',
+}
+
+export enum RecommendationCategory {
+  CASH_FLOW = 'CASH_FLOW',
+  DEBT = 'DEBT',
+  EMERGENCY_FUND = 'EMERGENCY_FUND',
+  GOALS = 'GOALS',
+  INVESTMENTS = 'INVESTMENTS',
+  COMMITMENTS = 'COMMITMENTS',
+}
+
+export enum AIProviderType {
+  OPENAI = 'OPENAI',
+  GEMINI = 'GEMINI',
+  ANTHROPIC = 'ANTHROPIC',
+  MOCK = 'MOCK',
+}
+
+export enum AIConversationStatus {
+  ACTIVE = 'ACTIVE',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum AIMessageRole {
+  USER = 'USER',
+  ASSISTANT = 'ASSISTANT',
+  TOOL = 'TOOL',
+}
+
+export enum AIMessageStatus {
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+  CONFIG_REQUIRED = 'CONFIG_REQUIRED',
+  RATE_LIMITED = 'RATE_LIMITED',
+}
+
+export enum AIRequestStatus {
+  SUCCESS = 'SUCCESS',
+  FAILED = 'FAILED',
+  TIMEOUT = 'TIMEOUT',
+  RATE_LIMITED = 'RATE_LIMITED',
+  CONFIG_ERROR = 'CONFIG_ERROR',
+}
+
+export enum AIProposalType {
+  BUDGET_ADJUSTMENT = 'BUDGET_ADJUSTMENT',
+  GOAL_CONTRIBUTION_PLAN = 'GOAL_CONTRIBUTION_PLAN',
+  DEBT_PREPAYMENT_PLAN = 'DEBT_PREPAYMENT_PLAN',
+  SUBSCRIPTION_REVIEW = 'SUBSCRIPTION_REVIEW',
+  PURCHASE_AFFORDABILITY_DECISION = 'PURCHASE_AFFORDABILITY_DECISION',
+  SAVINGS_ALLOCATION_PLAN = 'SAVINGS_ALLOCATION_PLAN',
+}
+
+export enum AIProposalStatus {
+  DRAFT = 'DRAFT',
+  AWAITING_CONFIRMATION = 'AWAITING_CONFIRMATION',
+  CONFIRMED = 'CONFIRMED',
+  REJECTED = 'REJECTED',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum AIStreamEventType {
+  MESSAGE_START = 'message_start',
+  CONTENT_DELTA = 'content_delta',
+  TOOL_START = 'tool_start',
+  TOOL_COMPLETE = 'tool_complete',
+  EVIDENCE = 'evidence',
+  PROPOSAL_CREATED = 'proposal_created',
+  ACTION_DRAFT_CREATED = 'action_draft_created',
+  DOCUMENT_EVIDENCE = 'document_evidence',
+  MESSAGE_COMPLETE = 'message_complete',
+  ERROR = 'error',
+}
+
+export enum AIFileFormat {
+  PDF = 'PDF',
+  CSV = 'CSV',
+  XLSX = 'XLSX',
+  TXT = 'TXT',
+  DOCX = 'DOCX',
+}
+
+export enum AIFileStatus {
+  UPLOADED = 'UPLOADED',
+  SCANNING = 'SCANNING',
+  CLEAN = 'CLEAN',
+  REJECTED = 'REJECTED',
+  EXTRACTION_PENDING = 'EXTRACTION_PENDING',
+  EXTRACTING = 'EXTRACTING',
+  READY = 'READY',
+  INDEXING = 'INDEXING',
+  INDEXED = 'INDEXED',
+  INDEX_FAILED = 'INDEX_FAILED',
+  FAILED = 'FAILED',
+  DELETED = 'DELETED',
+}
+
+export enum AIActionType {
+  CREATE_BUDGET = 'CREATE_BUDGET',
+  UPDATE_BUDGET_ALLOCATIONS = 'UPDATE_BUDGET_ALLOCATIONS',
+  ARCHIVE_BUDGET = 'ARCHIVE_BUDGET',
+  CREATE_GOAL = 'CREATE_GOAL',
+  UPDATE_GOAL_TARGET = 'UPDATE_GOAL_TARGET',
+  UPDATE_GOAL_CONTRIBUTION = 'UPDATE_GOAL_CONTRIBUTION',
+  CREATE_RECURRING_RULE = 'CREATE_RECURRING_RULE',
+  UPDATE_RECURRING_RULE = 'UPDATE_RECURRING_RULE',
+  PAUSE_RECURRING_RULE = 'PAUSE_RECURRING_RULE',
+  RESUME_RECURRING_RULE = 'RESUME_RECURRING_RULE',
+  RECORD_EXPENSE = 'RECORD_EXPENSE',
+  RECORD_INCOME = 'RECORD_INCOME',
+  CREATE_REFUND = 'CREATE_REFUND',
+}
+
+export enum AIActionStatus {
+  DRAFT = 'DRAFT',
+  AWAITING_APPROVAL = 'AWAITING_APPROVAL',
+  APPROVED = 'APPROVED',
+  EXECUTING = 'EXECUTING',
+  EXECUTED = 'EXECUTED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
+  EXPIRED = 'EXPIRED',
+  FAILED = 'FAILED',
+  REQUIRES_RECONFIRMATION = 'REQUIRES_RECONFIRMATION',
+}
+
+export enum AIActionRiskTier {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+}
+
+export enum RealtimeSessionStatus {
+  CREATED = 'CREATED',
+  CONNECTING = 'CONNECTING',
+  ACTIVE = 'ACTIVE',
+  INTERRUPTED = 'INTERRUPTED',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+  EXPIRED = 'EXPIRED',
+}
