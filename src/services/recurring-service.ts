@@ -228,39 +228,39 @@ export class RecurringService {
       return created;
     };
 
-      try {
-        if (externalSession) {
-          return await persist(externalSession);
-        }
-        return await withTransaction((session) => persist(session));
-      } catch (err: unknown) {
-        const isDuplicateKey =
-          typeof err === 'object' &&
-          err !== null &&
-          'code' in err &&
-          (err as { code?: number }).code === 11000;
-        if (isDuplicateKey && input.idempotencyKey) {
-          const existing = await RecurringTransaction.findOne({
-            userId,
-            idempotencyKey: input.idempotencyKey,
-          });
-          if (existing) {
-            return existing;
-          }
-        }
-        throw err;
+    try {
+      if (externalSession) {
+        return await persist(externalSession);
       }
+      return await withTransaction((session) => persist(session));
+    } catch (err: unknown) {
+      const isDuplicateKey =
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code?: number }).code === 11000;
+      if (isDuplicateKey && input.idempotencyKey) {
+        const existing = await RecurringTransaction.findOne({
+          userId,
+          idempotencyKey: input.idempotencyKey,
+        });
+        if (existing) {
+          return existing;
+        }
+      }
+      throw err;
     }
+  }
 
   /**
    * Updates an active or paused recurring transaction rule.
    */
   public static async updateRecurring(
-      userId: string | mongoose.Types.ObjectId,
-      recurringId: string,
-      rawInput: UpdateRecurringTransactionInput,
-      auditContext?: AuditContext
-    ): Promise<RecurringTransactionDocument> {
+    userId: string | mongoose.Types.ObjectId,
+    recurringId: string,
+    rawInput: UpdateRecurringTransactionInput,
+    auditContext?: AuditContext
+  ): Promise<RecurringTransactionDocument> {
     if (!mongoose.Types.ObjectId.isValid(recurringId)) {
       throw new ValidationError('Invalid recurring transaction ID.');
     }
@@ -278,75 +278,156 @@ export class RecurringService {
       throw new BadRequestError('Cancelled recurring rules cannot be updated.');
     }
 
+    const nextType = input.type ?? existing.type;
     const nextAccountId = input.accountId ?? existing.accountId.toString();
     const nextDestId =
-      input.destinationAccountId !== undefined
+    nextType === TransactionType.TRANSFER
+      ? input.destinationAccountId !== undefined
         ? input.destinationAccountId
-        : existing.destinationAccountId?.toString() || null;
+        : existing.destinationAccountId?.toString() || null
+      : null;
     const nextCategoryId =
-      input.categoryId !== undefined
+    nextType !== TransactionType.TRANSFER
+      ? input.categoryId !== undefined
         ? input.categoryId
-        : existing.categoryId?.toString() || null;
+        : existing.categoryId?.toString() || null
+      : null;
 
-    await this.validateRuleTargets(userId, existing.type, nextAccountId, nextDestId, nextCategoryId);
+    await this.validateRuleTargets(userId, nextType, nextAccountId, nextDestId, nextCategoryId);
 
     if (input.name !== undefined) existing.name = input.name;
     if (input.description !== undefined) existing.description = input.description;
+    if (input.type !== undefined) {
+      existing.type = nextType;
+      if (nextType !== TransactionType.TRANSFER) {
+        existing.destinationAccountId = null;
+      } else {
+        existing.categoryId = null;
+      }
+    }
     if (input.amount !== undefined) existing.amount = MoneyUtil.toDecimal128(input.amount);
     if (input.accountId !== undefined) existing.accountId = new mongoose.Types.ObjectId(input.accountId);
-    if (input.destinationAccountId !== undefined) {
-      existing.destinationAccountId = input.destinationAccountId
-        ? new mongoose.Types.ObjectId(input.destinationAccountId)
-        : null;
-    }
-    if (input.categoryId !== undefined) {
-      existing.categoryId = input.categoryId ? new mongoose.Types.ObjectId(input.categoryId) : null;
-    }
-    if (input.frequency !== undefined) existing.frequency = input.frequency;
-    if (input.interval !== undefined) existing.interval = input.interval;
-    if (input.endDate !== undefined) {
-      existing.endDate = input.endDate ? RecurrenceScheduler.normalizeToISTDate(input.endDate) : null;
-    }
-    if (input.executionMode !== undefined) existing.executionMode = input.executionMode;
-    if (input.missedPolicy !== undefined) existing.missedPolicy = input.missedPolicy;
-    if (input.reminderConfig !== undefined) existing.reminderConfig = input.reminderConfig;
-    existing.version += 1;
+      if (input.destinationAccountId !== undefined && nextType === TransactionType.TRANSFER) {
+        existing.destinationAccountId = input.destinationAccountId
+          ? new mongoose.Types.ObjectId(input.destinationAccountId)
+          : null;
+      }
+        if (input.categoryId !== undefined && nextType !== TransactionType.TRANSFER) {
+          existing.categoryId = input.categoryId ? new mongoose.Types.ObjectId(input.categoryId) : null;
+        }
 
-    await existing.save();
+        const scheduleChanged =
+          input.frequency !== undefined ||
+          input.interval !== undefined ||
+          input.startDate !== undefined ||
+          input.nextOccurrenceDate !== undefined ||
+          input.endDate !== undefined;
 
-    // Update any unexecuted UPCOMING/DUE occurrence amounts if amount changed
-    if (input.amount !== undefined) {
-      await RecurringOccurrence.updateMany(
-        {
-          recurringTransactionId: existing._id,
+        if (input.frequency !== undefined) existing.frequency = input.frequency;
+        if (input.interval !== undefined) existing.interval = input.interval;
+        if (input.startDate !== undefined) {
+          const normalizedStart = RecurrenceScheduler.normalizeToISTDate(input.startDate);
+          existing.startDate = normalizedStart;
+          existing.anchorDayOfMonth = RecurrenceScheduler.getISTDateParts(normalizedStart).day;
+        }
+        if (input.endDate !== undefined) {
+          existing.endDate = input.endDate ? RecurrenceScheduler.normalizeToISTDate(input.endDate) : null;
+        }
+
+        if (existing.endDate && existing.endDate.getTime() < existing.startDate.getTime()) {
+          throw new ValidationError('End date cannot be earlier than start date.');
+        }
+
+        if (input.nextOccurrenceDate !== undefined) {
+          existing.nextOccurrenceDate = input.nextOccurrenceDate
+            ? RecurrenceScheduler.normalizeToISTDate(input.nextOccurrenceDate)
+            : null;
+        } else if (
+          input.frequency !== undefined ||
+          input.interval !== undefined ||
+          input.startDate !== undefined
+        ) {
+          existing.nextOccurrenceDate = existing.lastExecutedDate
+            ? RecurrenceScheduler.computeNextOccurrenceDate(
+              existing.lastExecutedDate,
+              existing.frequency,
+              existing.interval,
+              existing.anchorDayOfMonth,
+              existing.endDate
+            )
+            : existing.startDate;
+        }
+
+        if (
+          existing.endDate &&
+          existing.nextOccurrenceDate &&
+          existing.nextOccurrenceDate.getTime() > existing.endDate.getTime()
+        ) {
+          throw new ValidationError('Next occurrence date cannot be after end date.');
+        }
+
+        if (input.status !== undefined) existing.status = input.status;
+        if (input.executionMode !== undefined) existing.executionMode = input.executionMode;
+        if (input.missedPolicy !== undefined) existing.missedPolicy = input.missedPolicy;
+        if (input.reminderConfig !== undefined) existing.reminderConfig = input.reminderConfig;
+        existing.version += 1;
+
+        await existing.save();
+
+        // Update unexecuted UPCOMING/DUE occurrence amounts and next scheduled date without mutating past ledger history
+        if (input.amount !== undefined) {
+          await RecurringOccurrence.updateMany(
+            {
+              recurringTransactionId: existing._id,
+              userId,
+              status: { $in: [OccurrenceStatus.UPCOMING, OccurrenceStatus.DUE] },
+            },
+            { $set: { amount: existing.amount } }
+          );
+        }
+
+        if (scheduleChanged && existing.nextOccurrenceDate) {
+          const todayEnd = RecurrenceScheduler.getISTEndOfDay(new Date());
+          const nextOccStatus =
+            existing.nextOccurrenceDate.getTime() <= todayEnd.getTime()
+              ? OccurrenceStatus.DUE
+              : OccurrenceStatus.UPCOMING;
+
+          const latestPendingOcc = await RecurringOccurrence.findOne({
+            recurringTransactionId: existing._id,
+            userId,
+            status: { $in: [OccurrenceStatus.UPCOMING, OccurrenceStatus.DUE] },
+          }).sort({ scheduledDate: -1 });
+
+          if (latestPendingOcc) {
+            latestPendingOcc.scheduledDate = existing.nextOccurrenceDate;
+            latestPendingOcc.status = nextOccStatus;
+            latestPendingOcc.amount = existing.amount;
+            await latestPendingOcc.save();
+          }
+        }
+
+        await AuditService.log({
           userId,
-          status: { $in: [OccurrenceStatus.UPCOMING, OccurrenceStatus.DUE] },
-        },
-        { $set: { amount: existing.amount } }
-      );
-    }
+          entityType: AuditEntityType.RECURRING_TRANSACTION,
+          entityId: existing._id,
+          action: AuditAction.UPDATE,
+          newValues: { version: existing.version, amount: MoneyUtil.toDecimal(existing.amount).toFixed(2) },
+          ipAddress: auditContext?.ipAddress,
+          userAgent: auditContext?.userAgent,
+        });
 
-    await AuditService.log({
-      userId,
-      entityType: AuditEntityType.RECURRING_TRANSACTION,
-      entityId: existing._id,
-      action: AuditAction.UPDATE,
-      newValues: { version: existing.version, amount: MoneyUtil.toDecimal(existing.amount).toFixed(2) },
-      ipAddress: auditContext?.ipAddress,
-      userAgent: auditContext?.userAgent,
-    });
-
-    return existing;
-  }
+        return existing;
+      }
 
   /**
    * Pauses an active recurring rule (blocks automatic execution until resumed).
    */
   public static async pauseRecurring(
-    userId: string | mongoose.Types.ObjectId,
-    recurringId: string,
-    auditContext?: AuditContext
-  ): Promise<RecurringTransactionDocument> {
+        userId: string | mongoose.Types.ObjectId,
+        recurringId: string,
+        auditContext?: AuditContext
+      ): Promise<RecurringTransactionDocument> {
     if (!mongoose.Types.ObjectId.isValid(recurringId)) {
       throw new ValidationError('Invalid recurring transaction ID.');
     }

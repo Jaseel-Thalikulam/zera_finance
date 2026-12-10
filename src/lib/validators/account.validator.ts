@@ -66,6 +66,12 @@ export const UpdateAccountSchema = z.object({
     .min(1, 'Account name is required')
     .max(100, 'Account name cannot exceed 100 characters')
     .optional(),
+  accountType: z
+    .nativeEnum(AccountType, {
+      message: 'Please select a valid account type',
+    })
+    .optional(),
+  invertBalanceSign: z.boolean().optional(),
   institutionName: z
     .string()
     .trim()

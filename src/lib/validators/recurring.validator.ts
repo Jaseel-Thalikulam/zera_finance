@@ -83,13 +83,19 @@ export const CreateRecurringTransactionSchema = z
 export const UpdateRecurringTransactionSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().min(1).max(500).optional(),
+  type: z
+    .enum([TransactionType.INCOME, TransactionType.EXPENSE, TransactionType.TRANSFER])
+    .optional(),
   amount: positiveAmountSchema.optional(),
   accountId: z.string().regex(objectIdRegex, ValidationMessages.INVALID_ID).optional(),
   destinationAccountId: z.string().regex(objectIdRegex, ValidationMessages.INVALID_ID).optional().nullable(),
   categoryId: z.string().regex(objectIdRegex, ValidationMessages.INVALID_ID).optional().nullable(),
   frequency: z.nativeEnum(RecurrenceFrequency).optional(),
   interval: z.coerce.number().int().min(1).max(365).optional(),
+  startDate: dateStringSchema.optional(),
   endDate: dateStringSchema.optional().nullable(),
+  nextOccurrenceDate: dateStringSchema.optional().nullable(),
+  status: z.enum([RecurringStatus.ACTIVE, RecurringStatus.PAUSED]).optional(),
   executionMode: z.nativeEnum(RecurrenceExecutionMode).optional(),
   missedPolicy: z.nativeEnum(RecurrenceMissedPolicy).optional(),
   reminderConfig: z

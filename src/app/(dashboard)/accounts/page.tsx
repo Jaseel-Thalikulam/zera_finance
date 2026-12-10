@@ -107,6 +107,10 @@ export default function AccountsPage() {
     color: '#10B981',
     icon: 'landmark',
   });
+  const [editCreditLimit, setEditCreditLimit] = useState('');
+  const [editStatementDay, setEditStatementDay] = useState('');
+  const [editPaymentDueDay, setEditPaymentDueDay] = useState('');
+  const [invertBalanceSign, setInvertBalanceSign] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -176,6 +180,14 @@ export default function AccountsPage() {
       color: acc.color || '#10B981',
       icon: acc.icon || 'landmark',
     });
+    setEditCreditLimit(acc.creditCardSummary?.creditLimit || '');
+    setEditStatementDay(
+      acc.creditCardSummary?.statementDayOfMonth ? String(acc.creditCardSummary.statementDayOfMonth) : ''
+    );
+    setEditPaymentDueDay(
+      acc.creditCardSummary?.paymentDueDayOfMonth ? String(acc.creditCardSummary.paymentDueDayOfMonth) : ''
+    );
+    setInvertBalanceSign(true);
     setFormError(null);
     setIsEditModalOpen(true);
   };
@@ -234,17 +246,36 @@ export default function AccountsPage() {
     setFormError(null);
 
     try {
+      const isCategoryFlip =
+        (activeAccount.accountType === AccountType.CREDIT_CARD) !==
+        (formData.accountType === AccountType.CREDIT_CARD);
+
+      const payload: Record<string, unknown> = {
+        name: formData.name,
+        accountType: formData.accountType,
+        institutionName: formData.institutionName || undefined,
+        accountNumberLast4: formData.accountNumberLast4 || undefined,
+        description: formData.description || undefined,
+        color: formData.color,
+        icon: formData.icon,
+      };
+
+      if (isCategoryFlip) {
+        payload.invertBalanceSign = invertBalanceSign;
+      }
+
+      if (formData.accountType === AccountType.CREDIT_CARD) {
+        payload.creditCardDetails = {
+          creditLimit: editCreditLimit.trim() ? editCreditLimit.trim() : null,
+          statementDayOfMonth: editStatementDay.trim() ? Number(editStatementDay.trim()) : null,
+          paymentDueDayOfMonth: editPaymentDueDay.trim() ? Number(editPaymentDueDay.trim()) : null,
+        };
+      }
+
       const res = await fetch(`/api/v1/accounts/${activeAccount._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formData.name,
-          institutionName: formData.institutionName || undefined,
-          accountNumberLast4: formData.accountNumberLast4 || undefined,
-          description: formData.description || undefined,
-          color: formData.color,
-          icon: formData.icon,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -320,9 +351,9 @@ export default function AccountsPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white flex items-center gap-3">
             <span>Accounts & Liquid Assets</span>
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30">
-                {accounts.length} Total
-              </span>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30">
+              {accounts.length} Total
+            </span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             Manage your bank deposits, cash holdings, digital wallets, and credit cards with deterministic balance reconciliation.
@@ -425,8 +456,8 @@ export default function AccountsPage() {
                 key={type}
                 onClick={() => setSelectedTypeFilter(type)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${selectedTypeFilter === type
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                    : 'bg-white dark:bg-[#111827] text-slate-400 hover:text-slate-200 border border-slate-200 dark:border-slate-800'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                  : 'bg-white dark:bg-[#111827] text-slate-400 hover:text-slate-200 border border-slate-200 dark:border-slate-800'
                   }`}
               >
                 {type === 'ALL' ? 'All Accounts' : ACCOUNT_TYPE_LABELS[type as AccountType]}
@@ -481,8 +512,8 @@ export default function AccountsPage() {
               <div
                 key={acc._id}
                 className={`group relative rounded-2xl p-6 transition-all border ${acc.isArchived
-                    ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75'
-                    : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 hover:border-slate-700 shadow-xl'
+                  ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75'
+                  : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 hover:border-slate-700 shadow-xl'
                   }`}
               >
                 {/* Accent Color Indicator */}
@@ -537,10 +568,10 @@ export default function AccountsPage() {
                     </span>
                     <p
                       className={`text-2xl font-extrabold tracking-tight mt-0.5 ${isCreditCard
-                          ? 'text-rose-300'
-                          : Number(acc.currentBalance) < 0
-                            ? 'text-rose-400'
-                            : 'text-white'
+                        ? 'text-rose-300'
+                        : Number(acc.currentBalance) < 0
+                          ? 'text-rose-400'
+                          : 'text-white'
                         }`}
                     >
                       {formatCurrency(acc.currentBalance, acc.currency)}
@@ -791,251 +822,378 @@ export default function AccountsPage() {
       {/* EDIT ACCOUNT MODAL */}
       {isEditModalOpen && activeAccount && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/35 dark:bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Edit className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                <span>Edit Account Details</span>
-              </h2>
-              <button
-                onClick={() => setIsEditModalOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {formError && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleEditSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Account Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Institution Name
-                </label>
-                <input
-                  type="text"
-                  value={formData.institutionName}
-                  onChange={(e) => setFormData({ ...formData, institutionName: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Last 4 Digits
-                </label>
-                <input
-                  type="text"
-                  maxLength={4}
-                  value={formData.accountNumberLast4}
-                  onChange={(e) => setFormData({ ...formData, accountNumberLast4: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Card Theme Color
-                </label>
-                <div className="flex items-center gap-2">
-                  {['#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B', '#06B6D4', '#EF4444'].map((color) => (
+                <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-2xl space-y-5">
+                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Edit className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                      <span>Edit Account Details</span>
+                    </h2>
                     <button
-                      key={color}
                       type="button"
-                      onClick={() => setFormData({ ...formData, color })}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${formData.color === color ? 'scale-110 border-white' : 'border-transparent'
-                        }`}
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-xl text-xs transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ACCOUNT DETAILS & HISTORY MODAL */}
-      {isDetailsModalOpen && activeAccount && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/35 dark:bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-6">
-            <div className="flex items-start justify-between border-b border-slate-800 pb-4">
-              <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <span>{activeAccount.name}</span>
-                  {activeAccount.isArchived && (
-                    <span className="text-xs text-amber-400 bg-amber-950/80 border border-amber-800/80 px-2 py-0.5 rounded-full">
-                      Archived
-                    </span>
-                  )}
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {activeAccount.institutionName || ACCOUNT_TYPE_LABELS[activeAccount.accountType]} • {activeAccount.currency}
-                </p>
-              </div>
-              <button
-                onClick={() => setIsDetailsModalOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Balances Grid */}
-            <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
-              <div>
-                <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
-                  Reconciled Current Balance
-                </span>
-                <p className="text-2xl font-bold text-emerald-400 mt-1 font-mono">
-                  {formatCurrency(activeAccount.currentBalance, activeAccount.currency)}
-                </p>
-              </div>
-              <div>
-                <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
-                  Ledger Opening Balance
-                </span>
-                <p className="text-2xl font-bold text-slate-300 mt-1 font-mono">
-                  {formatCurrency(activeAccount.openingBalance, activeAccount.currency)}
-                </p>
-              </div>
-            </div>
-
-            {/* Transactions History Preview */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Recent Ledger Activity
-              </h3>
-              {accountHistory.length === 0 ? (
-                <div className="p-8 text-center rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-                  No recorded transactions yet for this account.
-                </div>
-              ) : (
-                <div className="space-y-2 max-h-56 overflow-y-auto">
-                  {accountHistory.map((tx: RecentTxItem) => (
-                    <div
-                      key={tx._id}
-                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-xs"
+                      onClick={() => setIsEditModalOpen(false)}
+                      className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                     >
-                      <div>
-                        <p className="font-semibold text-white">{tx.description}</p>
-                        <p className="text-[10px] text-slate-400">
-                          {new Date(tx.transactionDate).toLocaleDateString()} • {tx.type}
-                        </p>
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {formError && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/20 dark:text-rose-300 text-xs flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{formError}</span>
                       </div>
-                      <span className="font-mono font-bold text-slate-200">
-                        {tx.amount?.toString()}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end pt-4 border-t border-slate-800">
-              <button
-                onClick={() => setIsDetailsModalOpen(false)}
-                className="bg-slate-800 hover:bg-slate-700 text-white font-semibold px-4 py-2 rounded-xl text-xs"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DELETE CONFIRMATION MODAL */}
-      {isDeleteModalOpen && activeAccount && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/35 dark:bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-white">Delete Account</h3>
-            </div>
-
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to permanently delete <strong className="text-white">{activeAccount.name}</strong>?
-            </p>
-            <p className="text-[11px] text-slate-400 bg-slate-50 dark:bg-slate-950/70 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              WealthOS financial integrity protects audit history: if this account has any historical transactions recorded, deletion will be rejected. You should archive it instead.
-            </p>
-
-            {formError && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
             )}
 
-            <div className="flex justify-end gap-3 pt-3">
-              <button
-                type="button"
-                onClick={() => setIsDeleteModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleDeleteAccount}
-                className="bg-rose-500 hover:bg-rose-600 text-white font-semibold px-4 py-2 rounded-xl text-xs transition-colors disabled:opacity-50"
-              >
-                {isSubmitting ? 'Deleting...' : 'Confirm Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
+                      <form onSubmit={handleEditSubmit} className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                              Account Name *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={formData.name}
+                              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                              className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white"
+                            />
+                          </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                                Account Type *
+                              </label>
+                              <CustomSelect
+                                value={formData.accountType}
+                                onChange={(e) =>
+                                  setFormData({ ...formData, accountType: e.target.value as AccountType })
+                                }
+                                className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white"
+                              >
+                                <option value={AccountType.BANK_ACCOUNT}>Bank Account</option>
+                                <option value={AccountType.CASH}>Physical Cash</option>
+                                <option value={AccountType.DIGITAL_WALLET}>Digital Wallet</option>
+                                <option value={AccountType.CREDIT_CARD}>Credit Card</option>
+                              </CustomSelect>
+                            </div>
+                          </div>
+
+                            {(activeAccount.accountType === AccountType.CREDIT_CARD) !==
+                              (formData.accountType === AccountType.CREDIT_CARD) &&
+                              Number(activeAccount.currentBalance || 0) !== 0 && (
+                                <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 space-y-2 text-xs">
+                                  <p className="font-semibold text-blue-800 dark:text-blue-300">
+                                    Balance Sign Reconciliation
+                                  </p>
+                                  <p className="text-blue-700 dark:text-blue-200 leading-relaxed">
+                                    {formData.accountType === AccountType.CREDIT_CARD ? (
+                                      <>
+                                        Switching from an asset account to <strong>Credit Card</strong> will convert{' '}
+                                        <span className="font-mono font-semibold">
+                                          {formatCurrency(activeAccount.currentBalance, activeAccount.currency)}
+                                        </span>{' '}
+                                        into{' '}
+                                        <span className="font-mono font-semibold">
+                                          {formatCurrency(
+                                            String(-Number(activeAccount.currentBalance)),
+                                            activeAccount.currency
+                                          )}
+                                        </span>{' '}
+                                        credit card liability.
+                                      </>
+                                    ) : (
+                                      <>
+                                        Switching from <strong>Credit Card</strong> to an asset account will convert{' '}
+                                        <span className="font-mono font-semibold">
+                                          {formatCurrency(activeAccount.currentBalance, activeAccount.currency)}
+                                        </span>{' '}
+                                        liability into{' '}
+                                        <span className="font-mono font-semibold">
+                                          {formatCurrency(
+                                            String(-Number(activeAccount.currentBalance)),
+                                            activeAccount.currency
+                                          )}
+                                        </span>{' '}
+                                        asset balance.
+                                      </>
+                                    )}
+                                  </p>
+                                  <label className="inline-flex items-center gap-2 text-blue-800 dark:text-blue-200 font-medium cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={invertBalanceSign}
+                                      onChange={(e) => setInvertBalanceSign(e.target.checked)}
+                                      className="rounded border-blue-300 dark:border-blue-700 text-blue-600 focus:ring-blue-500/30"
+                                    />
+                                    <span>Invert opening balance sign when converting</span>
+                                  </label>
+                                </div>
+                              )}
+
+                            {formData.accountType === AccountType.CREDIT_CARD && (
+                              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                                <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                                  Credit Card Settings
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                  <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                                      Credit Limit
+                                    </label>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      min="0"
+                                      placeholder="e.g. 150000"
+                                      value={editCreditLimit}
+                                      onChange={(e) => setEditCreditLimit(e.target.value)}
+                                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                                      Statement Day
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={31}
+                                      placeholder="1-31"
+                                      value={editStatementDay}
+                                      onChange={(e) => setEditStatementDay(e.target.value)}
+                                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                                      Payment Due Day
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={31}
+                                      placeholder="1-31"
+                                      value={editPaymentDueDay}
+                                      onChange={(e) => setEditPaymentDueDay(e.target.value)}
+                                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                                  Institution Name
+                                </label>
+                                <input
+                                  type="text"
+                                  value={formData.institutionName}
+                                  onChange={(e) => setFormData({ ...formData, institutionName: e.target.value })}
+                                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                                  Last 4 Digits
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={4}
+                                  value={formData.accountNumberLast4}
+                                  onChange={(e) => setFormData({ ...formData, accountNumberLast4: e.target.value })}
+                                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                                  Description
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={formData.description}
+                                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                  className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:border-blue-600 rounded-xl px-3.5 py-2 text-sm text-slate-900 dark:text-white"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                                  Card Theme Color
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  {['#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B', '#06B6D4', '#EF4444'].map((color) => (
+                                    <button
+                                      key={color}
+                                      type="button"
+                                      onClick={() => setFormData({ ...formData, color })}
+                      className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${formData.color === color ? 'scale-110 border-slate-900 dark:border-white' : 'border-transparent'
+                                        }`}
+                                      style={{ backgroundColor: color }}
+                                    />
+                                  ))}
+                                </div>
+                            </div>
+
+                              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsEditModalOpen(false)}
+                                  className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={isSubmitting}
+                                  className="min-h-[40px] bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-xl text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                                >
+                                  {isSubmitting ? 'Saving...' : 'Save Changes'}
+                                </button>
+                              </div>
+                            </form>
+                          </div>
+                        </div>
       )}
-    </div>
-  );
+
+                        {/* ACCOUNT DETAILS & HISTORY MODAL */}
+                        {isDetailsModalOpen && activeAccount && (
+                          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/35 dark:bg-black/60 backdrop-blur-sm">
+                            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-6">
+                              <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+                                <div>
+                                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                                    <span>{activeAccount.name}</span>
+                                    {activeAccount.isArchived && (
+                                      <span className="text-xs text-amber-400 bg-amber-950/80 border border-amber-800/80 px-2 py-0.5 rounded-full">
+                                        Archived
+                                      </span>
+                                    )}
+                                  </h2>
+                                  <p className="text-xs text-slate-400 mt-0.5">
+                                    {activeAccount.institutionName || ACCOUNT_TYPE_LABELS[activeAccount.accountType]} • {activeAccount.currency}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={() => setIsDetailsModalOpen(false)}
+                                  className="text-slate-400 hover:text-white"
+                                >
+                                  <X className="w-5 h-5" />
+                                </button>
+                              </div>
+
+                              {/* Balances Grid */}
+                              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                                <div>
+                                  <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
+                                    Reconciled Current Balance
+                                  </span>
+                                  <p className="text-2xl font-bold text-emerald-400 mt-1 font-mono">
+                                    {formatCurrency(activeAccount.currentBalance, activeAccount.currency)}
+                                  </p>
+                                </div>
+                                <div>
+                                  <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
+                                    Ledger Opening Balance
+                                  </span>
+                                  <p className="text-2xl font-bold text-slate-300 mt-1 font-mono">
+                                    {formatCurrency(activeAccount.openingBalance, activeAccount.currency)}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {/* Transactions History Preview */}
+                              <div className="space-y-3">
+                                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                  Recent Ledger Activity
+                                </h3>
+                                {accountHistory.length === 0 ? (
+                                  <div className="p-8 text-center rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                                    No recorded transactions yet for this account.
+                                  </div>
+                                ) : (
+                                  <div className="space-y-2 max-h-56 overflow-y-auto">
+                                    {accountHistory.map((tx: RecentTxItem) => (
+                                      <div
+                                        key={tx._id}
+                                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-xs"
+                                      >
+                                        <div>
+                                          <p className="font-semibold text-white">{tx.description}</p>
+                                          <p className="text-[10px] text-slate-400">
+                                            {new Date(tx.transactionDate).toLocaleDateString()} • {tx.type}
+                                          </p>
+                                        </div>
+                                        <span className="font-mono font-bold text-slate-200">
+                                          {tx.amount?.toString()}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex justify-end pt-4 border-t border-slate-800">
+                                <button
+                                  onClick={() => setIsDetailsModalOpen(false)}
+                                  className="bg-slate-800 hover:bg-slate-700 text-white font-semibold px-4 py-2 rounded-xl text-xs"
+                                >
+                                  Close
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* DELETE CONFIRMATION MODAL */}
+                        {isDeleteModalOpen && activeAccount && (
+                          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/35 dark:bg-black/60 backdrop-blur-sm">
+                            <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+                              <div className="flex items-center gap-3 text-rose-400">
+                                <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                                  <Trash2 className="w-5 h-5" />
+                                </div>
+                                <h3 className="text-base font-bold text-white">Delete Account</h3>
+                              </div>
+
+                              <p className="text-xs text-slate-300 leading-relaxed">
+                                Are you sure you want to permanently delete <strong className="text-white">{activeAccount.name}</strong>?
+                              </p>
+                              <p className="text-[11px] text-slate-400 bg-slate-50 dark:bg-slate-950/70 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                                WealthOS financial integrity protects audit history: if this account has any historical transactions recorded, deletion will be rejected. You should archive it instead.
+                              </p>
+
+                              {formError && (
+                                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+                                  <AlertCircle className="w-4 h-4 shrink-0" />
+                                  <span>{formError}</span>
+                                </div>
+                              )}
+
+                              <div className="flex justify-end gap-3 pt-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsDeleteModalOpen(false)}
+                                  className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSubmitting}
+                                  onClick={handleDeleteAccount}
+                                  className="bg-rose-500 hover:bg-rose-600 text-white font-semibold px-4 py-2 rounded-xl text-xs transition-colors disabled:opacity-50"
+                                >
+                                  {isSubmitting ? 'Deleting...' : 'Confirm Delete'}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  );
 }

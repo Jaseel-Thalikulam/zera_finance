@@ -25,23 +25,32 @@ export class BalanceService {
    */
   public static async calculateAccountLedgerBalance(
     userId: string | mongoose.Types.ObjectId,
-    accountId: string | mongoose.Types.ObjectId
+    accountId: string | mongoose.Types.ObjectId,
+    session?: mongoose.ClientSession
   ): Promise<string> {
-    const account = await Account.findOne({
-      _id: accountId,
-      userId,
-    }).lean();
+    const account = await Account.findOne(
+      {
+        _id: accountId,
+        userId,
+      },
+      null,
+      { session }
+    ).lean();
 
     if (!account) {
       throw new NotFoundError('Account not found');
     }
 
     // Retrieve all posted and cleared transactions affecting this account
-    const transactions = await Transaction.find({
-      userId,
-      accountId,
-      status: { $in: [TransactionStatus.POSTED, TransactionStatus.CLEARED] },
-    })
+    const transactions = await Transaction.find(
+      {
+        userId,
+        accountId,
+        status: { $in: [TransactionStatus.POSTED, TransactionStatus.CLEARED] },
+      },
+      null,
+      { session }
+    )
       .select('type amount transferGroupId metadata')
       .lean();
 
@@ -55,11 +64,11 @@ export class BalanceService {
 
     const transferGroups =
       transferGroupIds.length > 0
-        ? ((await TransferGroup.find({ _id: { $in: transferGroupIds } }).lean()) as unknown as Array<{
+        ? ((await TransferGroup.find({ _id: { $in: transferGroupIds } }, null, { session }).lean()) as unknown as Array<{
           _id: mongoose.Types.ObjectId;
           sourceAccountId: mongoose.Types.ObjectId;
         }>)
-        : [];
+          : [];
 
     const transferGroupMap = new Map<string, { sourceAccountId: mongoose.Types.ObjectId }>();
     for (const tg of transferGroups) {
@@ -107,7 +116,7 @@ export class BalanceService {
     accountId: string | mongoose.Types.ObjectId,
     session?: mongoose.ClientSession
   ): Promise<string> {
-    const ledgerBalance = await this.calculateAccountLedgerBalance(userId, accountId);
+    const ledgerBalance = await this.calculateAccountLedgerBalance(userId, accountId, session);
     const decimal128Balance = MoneyUtil.toDecimal128(ledgerBalance);
 
     await Account.updateOne(
@@ -169,15 +178,15 @@ export class BalanceService {
 
         let creditCardSummary:
           | {
-              creditLimit: string | null;
-              outstandingBalance: string;
-              availableCredit: string | null;
-              utilizationPercentage: number | null;
-              statementBalance: string | null;
-              minimumAmountDue: string | null;
-              statementDayOfMonth: number | null;
-              paymentDueDayOfMonth: number | null;
-            }
+            creditLimit: string | null;
+            outstandingBalance: string;
+            availableCredit: string | null;
+            utilizationPercentage: number | null;
+            statementBalance: string | null;
+            minimumAmountDue: string | null;
+            statementDayOfMonth: number | null;
+            paymentDueDayOfMonth: number | null;
+          }
           | undefined = undefined;
 
         if (acc.accountType === AccountType.CREDIT_CARD) {
