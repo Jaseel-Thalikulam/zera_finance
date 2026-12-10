@@ -37,7 +37,6 @@ import {
 } from './ai-file-storage';
 import { resolveAIFileStorage } from './s3-compatible-storage';
 import { resolveMalwareScanner } from './webhook-malware-scanner';
-import { AIFileExtractor } from './ai-file-extractor';
 import { AIFilePermissionService } from './ai-file-permission-service';
 
 export const EXTRACTION_VERSION = '8.7.2-v1';
@@ -315,6 +314,7 @@ export class AIFileService {
       );
 
       // Extract & store atomically with orphan cleanup on failure
+      const { AIFileExtractor } = await import('./ai-file-extractor');
       const extracted = await AIFileExtractor.extract(
         params.buffer,
         format,

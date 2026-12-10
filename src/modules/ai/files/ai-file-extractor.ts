@@ -6,7 +6,6 @@
 
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { PDFParse } from 'pdf-parse';
 import { AIFileFormat } from '@/types/enums';
 import { BadRequestError, ServiceUnavailableError } from '@/lib/errors/app-error';
 import { StatementParser } from '@/services/statement-parser';
@@ -110,6 +109,48 @@ export class AIFileExtractor {
   }
 
   private static async extractPdf(buffer: Buffer): Promise<ExtractionResult> {
+    if (typeof (globalThis as { DOMMatrix?: unknown }).DOMMatrix === 'undefined') {
+      (globalThis as unknown as { DOMMatrix: unknown }).DOMMatrix = class DOMMatrixPolyfill {
+        a = 1;
+        b = 0;
+        c = 0;
+        d = 1;
+        e = 0;
+        f = 0;
+        m11 = 1;
+        m12 = 0;
+        m13 = 0;
+        m14 = 0;
+        m21 = 0;
+        m22 = 1;
+        m23 = 0;
+        m24 = 0;
+        m31 = 0;
+        m32 = 0;
+        m33 = 1;
+        m34 = 0;
+        m41 = 0;
+        m42 = 0;
+        m43 = 0;
+        m44 = 1;
+        is2D = true;
+        isIdentity = true;
+        multiply() {
+          return new DOMMatrixPolyfill();
+        }
+        translate() {
+          return new DOMMatrixPolyfill();
+        }
+        scale() {
+          return new DOMMatrixPolyfill();
+        }
+        inverse() {
+          return new DOMMatrixPolyfill();
+        }
+      };
+    }
+
+    const { PDFParse } = await import('pdf-parse');
     const parser = new PDFParse({ data: buffer });
     let textResult;
     try {
@@ -261,44 +302,44 @@ export class AIFileExtractor {
       throw new BadRequestError('DOCX archive exceeds safe compression ratio limits.');
     }
 
-      // XXE & external entity/stylesheet protection
-      if (/<!DOCTYPE\b|<!ENTITY\b|<\?xml-stylesheet\b/i.test(xml)) {
-        throw new BadRequestError('DOCX XML contains disallowed DOCTYPE, ENTITY, or stylesheet declarations.');
-      }
-
-      const paragraphs = xml
-        .split(/<\/w:p>/g)
-        .map((p) =>
-          decodeXmlEntities(p.replace(/<[^>]+>/g, ' '))
-            .replace(/\s+/g, ' ')
-            .trim()
-        )
-        .filter((p) => p.length > 0);
-
-      if (paragraphs.length === 0) {
-        throw new BadRequestError('DOCX document contains no readable text.');
-      }
-
-      const sections: IAIFileSection[] = [];
-      let totalChars = 0;
-      paragraphs.forEach((p, idx) => {
-        const cleaned = sanitizeUntrustedText(p, 1500);
-        if (!cleaned) return;
-        if (totalChars + cleaned.length > AI_FILE_LIMITS.MAX_EXTRACTED_CHARS_PER_FILE) {
-          return;
-        }
-        totalChars += cleaned.length;
-        sections.push({
-          rowNumber: idx + 1,
-          text: cleaned,
-        });
-      });
-
-      return {
-        extractionMethod: 'jszip:docx-xml',
-        sections,
-      };
+    // XXE & external entity/stylesheet protection
+    if (/<!DOCTYPE\b|<!ENTITY\b|<\?xml-stylesheet\b/i.test(xml)) {
+      throw new BadRequestError('DOCX XML contains disallowed DOCTYPE, ENTITY, or stylesheet declarations.');
     }
+
+    const paragraphs = xml
+      .split(/<\/w:p>/g)
+      .map((p) =>
+        decodeXmlEntities(p.replace(/<[^>]+>/g, ' '))
+          .replace(/\s+/g, ' ')
+          .trim()
+      )
+      .filter((p) => p.length > 0);
+
+    if (paragraphs.length === 0) {
+      throw new BadRequestError('DOCX document contains no readable text.');
+    }
+
+    const sections: IAIFileSection[] = [];
+    let totalChars = 0;
+    paragraphs.forEach((p, idx) => {
+      const cleaned = sanitizeUntrustedText(p, 1500);
+      if (!cleaned) return;
+      if (totalChars + cleaned.length > AI_FILE_LIMITS.MAX_EXTRACTED_CHARS_PER_FILE) {
+        return;
+      }
+      totalChars += cleaned.length;
+      sections.push({
+        rowNumber: idx + 1,
+        text: cleaned,
+      });
+    });
+
+    return {
+      extractionMethod: 'jszip:docx-xml',
+      sections,
+    };
+  }
 
   private static extractTxt(buffer: Buffer): ExtractionResult {
     if (buffer.includes(0x00)) {
