@@ -23,6 +23,60 @@ import { AuditService } from './audit-service';
 import { BalanceService } from './balance-service';
 import { MoneyUtil } from '@/lib/utils/money';
 
+function serializeDecimalValue(value: unknown): string {
+  if (value === null || value === undefined) return '0.00';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value.toString() : '0.00';
+  if (typeof value === 'object') {
+    const obj = value as { $numberDecimal?: unknown; toString?: () => string };
+    if (typeof obj.$numberDecimal === 'string') {
+      return obj.$numberDecimal;
+    }
+    if (typeof obj.toString === 'function') {
+      const str = obj.toString();
+      if (str && str !== '[object Object]') return str;
+    }
+  }
+  return '0.00';
+}
+
+function serializeTransactionDto<T extends object>(tx: T): T {
+  const source = tx as Record<string, unknown>;
+  const result: Record<string, unknown> = {
+    ...source,
+    amount: serializeDecimalValue(source.amount),
+  };
+
+  if (source.convertedAmount !== undefined && source.convertedAmount !== null) {
+    result.convertedAmount = serializeDecimalValue(source.convertedAmount);
+  }
+
+  if (Array.isArray(source.splits)) {
+    result.splits = source.splits.map((split) => {
+      if (split && typeof split === 'object') {
+        const s = split as Record<string, unknown>;
+        return {
+          ...s,
+          amount: serializeDecimalValue(s.amount),
+        };
+      }
+      return split;
+    });
+  }
+
+  if (source.originalTransactionId && typeof source.originalTransactionId === 'object') {
+    const orig = source.originalTransactionId as Record<string, unknown>;
+    if ('amount' in orig) {
+      result.originalTransactionId = {
+        ...orig,
+        amount: serializeDecimalValue(orig.amount),
+      };
+    }
+  }
+
+  return result as T;
+}
+
 export interface TransactionSummaryStats {
   totalIncome: string;
   totalExpenses: string;
@@ -51,88 +105,88 @@ export class TransactionService {
     callback: (session?: mongoose.ClientSession) => Promise<T>,
     maxRetries: number = 3
   ): Promise<T> {
-          for (let attempt = 1; attempt <= maxRetries; attempt++) {
-            let session: mongoose.ClientSession | undefined = undefined;
-            try {
-              session = await mongoose.startSession();
-              session.startTransaction();
-              const result = await callback(session);
-              await session.commitTransaction();
-              return result;
-            } catch (err: unknown) {
-              if (session && session.inTransaction()) {
-                try {
-                  await session.abortTransaction();
-                } catch {
-                  // Ignore abort failures on uninitialized replica sets
-                }
-              }
-
-              const msg = err instanceof Error ? err.message : String(err);
-              const errorLabels = (err as { errorLabels?: string[] })?.errorLabels || [];
-              const isTransient =
-                errorLabels.includes('TransientTransactionError') ||
-                (err as { code?: number })?.code === 112 ||
-                (err as { codeName?: string })?.codeName === 'WriteConflict' ||
-                msg.includes('catalog changes') ||
-                msg.includes('WriteConflict');
-
-              if (isTransient && attempt < maxRetries) {
-                if (session) {
-                  try {
-                    await session.endSession();
-                  } catch {
-                    // Ignore endSession failures
-                  }
-                  session = undefined;
-                }
-                await new Promise((res) => setTimeout(res, 50 * attempt));
-                continue;
-              }
-
-              // If error is due to standalone MongoDB not supporting transactions/replica set operations, retry directly
-              const isStandaloneReplicaError =
-                msg.includes('Transaction numbers are only allowed') ||
-                msg.includes('does not support retryable writes') ||
-                msg.includes('does not support transactions') ||
-                msg.includes('retryWrites=false') ||
-                (err as { code?: number })?.code === 20 ||
-                (err as { codeName?: string })?.codeName === 'IllegalOperation';
-
-              if (isStandaloneReplicaError) {
-                if (session) {
-                  try {
-                    await session.endSession();
-                  } catch {
-                    // Ignore endSession failures
-                  }
-                  session = undefined;
-                }
-                return await callback(undefined);
-              }
-              throw err;
-            } finally {
-              if (session) {
-                try {
-                  await session.endSession();
-                } catch {
-                  // Ignore endSession failures
-                }
-              }
-            }
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      let session: mongoose.ClientSession | undefined = undefined;
+      try {
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const result = await callback(session);
+        await session.commitTransaction();
+        return result;
+      } catch (err: unknown) {
+        if (session && session.inTransaction()) {
+          try {
+            await session.abortTransaction();
+          } catch {
+            // Ignore abort failures on uninitialized replica sets
           }
-          throw new Error('Transaction execution failed after maximum retries');
         }
+
+        const msg = err instanceof Error ? err.message : String(err);
+        const errorLabels = (err as { errorLabels?: string[] })?.errorLabels || [];
+        const isTransient =
+          errorLabels.includes('TransientTransactionError') ||
+          (err as { code?: number })?.code === 112 ||
+          (err as { codeName?: string })?.codeName === 'WriteConflict' ||
+          msg.includes('catalog changes') ||
+          msg.includes('WriteConflict');
+
+        if (isTransient && attempt < maxRetries) {
+          if (session) {
+            try {
+              await session.endSession();
+            } catch {
+              // Ignore endSession failures
+            }
+            session = undefined;
+          }
+          await new Promise((res) => setTimeout(res, 50 * attempt));
+          continue;
+        }
+
+        // If error is due to standalone MongoDB not supporting transactions/replica set operations, retry directly
+        const isStandaloneReplicaError =
+          msg.includes('Transaction numbers are only allowed') ||
+          msg.includes('does not support retryable writes') ||
+          msg.includes('does not support transactions') ||
+          msg.includes('retryWrites=false') ||
+          (err as { code?: number })?.code === 20 ||
+          (err as { codeName?: string })?.codeName === 'IllegalOperation';
+
+        if (isStandaloneReplicaError) {
+          if (session) {
+            try {
+              await session.endSession();
+            } catch {
+              // Ignore endSession failures
+            }
+            session = undefined;
+          }
+          return await callback(undefined);
+        }
+        throw err;
+      } finally {
+        if (session) {
+          try {
+            await session.endSession();
+          } catch {
+            // Ignore endSession failures
+          }
+        }
+      }
+    }
+    throw new Error('Transaction execution failed after maximum retries');
+  }
 
   /**
    * Records an Income, Expense, Refund, or Adjustment transaction.
    * Transfers must be executed via `createTransfer` for double-entry integrity.
    */
   public static async createTransaction(
-          userId: string | mongoose.Types.ObjectId,
-          input: CreateTransactionInput,
-          reqInfo?: { ip?: string; userAgent?: string }
-        ) {
+    userId: string | mongoose.Types.ObjectId,
+    input: CreateTransactionInput,
+    reqInfo?: { ip?: string; userAgent?: string }
+  ) {
     if (input.type === TransactionType.TRANSFER) {
       throw new BadRequestError('Inter-account transfers must be created via the /api/v1/transfers endpoint');
     }
@@ -331,12 +385,14 @@ export class TransactionService {
     await BalanceService.reconcileAccountBalance(userId, input.accountId);
 
     // 8. Return fully populated transaction
-    return await Transaction.findById(transaction._id)
+    const createdTx = await Transaction.findById(transaction._id)
       .populate('accountId', 'name accountType color icon institutionName')
       .populate('categoryId', 'name type color icon')
       .populate('splits.categoryId', 'name type color icon')
       .populate('originalTransactionId', 'description amount transactionDate type')
       .lean();
+
+    return createdTx ? serializeTransactionDto(createdTx) : createdTx;
   }
 
   /**
@@ -623,58 +679,60 @@ export class TransactionService {
 
     for (const stat of aggregationStats) {
       const amount = MoneyUtil.toDecimal(stat.totalAmount || 0);
-        if (stat._id === TransactionType.INCOME) {
-          totalIncome = totalIncome.plus(amount);
-        } else if (stat._id === TransactionType.EXPENSE) {
-          grossExpenses = grossExpenses.plus(amount);
-        } else if (stat._id === TransactionType.REFUND) {
-          totalRefunds = totalRefunds.plus(amount);
-        }
+      if (stat._id === TransactionType.INCOME) {
+        totalIncome = totalIncome.plus(amount);
+      } else if (stat._id === TransactionType.EXPENSE) {
+        grossExpenses = grossExpenses.plus(amount);
+      } else if (stat._id === TransactionType.REFUND) {
+        totalRefunds = totalRefunds.plus(amount);
       }
-
-      const netExpenses = grossExpenses.minus(totalRefunds);
-      const netCashFlow = totalIncome.minus(netExpenses);
-
-      return {
-        transactions: transactions as unknown as Array<Record<string, unknown>>,
-        pagination: {
-          total,
-          page,
-          limit,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
-        summary: {
-          totalIncome: totalIncome.toFixed(2),
-          totalExpenses: netExpenses.toFixed(2),
-          netCashFlow: netCashFlow.toFixed(2),
-          totalCount: total,
-        },
-      };
     }
+
+    const netExpenses = grossExpenses.minus(totalRefunds);
+    const netCashFlow = totalIncome.minus(netExpenses);
+
+    return {
+      transactions: transactions.map((tx) =>
+        serializeTransactionDto(tx as unknown as Record<string, unknown>)
+      ),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+      summary: {
+        totalIncome: totalIncome.toFixed(2),
+        totalExpenses: netExpenses.toFixed(2),
+        netCashFlow: netCashFlow.toFixed(2),
+        totalCount: total,
+      },
+    };
+  }
 
   /**
    * Generates a category-level spending breakdown, accurately allocating split transactions
    * to their respective split categories and deducting refunds (contra-expenses) without double-counting.
    */
   public static async getCategorySpendingSummary(
-      userId: string | mongoose.Types.ObjectId,
-      filters: {
-        startDate?: string | Date;
-        endDate?: string | Date;
-        accountId?: string | mongoose.Types.ObjectId;
-        currency?: Currency;
-      } = {}
-    ): Promise<{
-      breakdown: Array<{
-        categoryId: string;
-        categoryName: string;
-        color?: string;
-        icon?: string;
-        netAmount: string;
-        percentage: number;
-      }>;
-      totalSpending: string;
-    }> {
+    userId: string | mongoose.Types.ObjectId,
+    filters: {
+      startDate?: string | Date;
+      endDate?: string | Date;
+      accountId?: string | mongoose.Types.ObjectId;
+      currency?: Currency;
+    } = {}
+  ): Promise<{
+    breakdown: Array<{
+      categoryId: string;
+      categoryName: string;
+      color?: string;
+      icon?: string;
+      netAmount: string;
+      percentage: number;
+    }>;
+    totalSpending: string;
+  }> {
     const query: Record<string, unknown> = {
       userId: new mongoose.Types.ObjectId(userId.toString()),
       type: { $in: [TransactionType.EXPENSE, TransactionType.REFUND] },
@@ -815,7 +873,7 @@ export class TransactionService {
       throw new NotFoundError('Transaction not found or access denied');
     }
 
-    return transaction;
+    return serializeTransactionDto(transaction);
   }
 
   /**
