@@ -16,9 +16,27 @@ import {
   IAIProvider,
 } from './ai-provider.interface';
 
+const UNSUPPORTED_GEMINI_SCHEMA_KEYS = new Set([
+  'additionalProperties',
+  '$schema',
+  'default',
+  'title',
+  '$id',
+  'examples',
+]);
+
+export function normalizeGeminiModelId(model: string): string {
+  const trimmed = model.trim();
+  if (trimmed === 'gemini-2.5-pro') return 'gemini-3.5-pro';
+  if (trimmed === 'gemini-2.5-flash' || trimmed.startsWith('gemini-2.5-')) {
+    return 'gemini-3.5-flash-lite';
+  }
+  return trimmed;
+}
+
 /**
  * Gemini's v1beta FunctionDeclaration.parameters uses an OpenAPI-style schema subset
- * that rejects JSON Schema keywords such as `additionalProperties` and `$schema`.
+ * that rejects JSON Schema keywords such as `additionalProperties`, `$schema`, `default`, `title`, `$id`, and `examples`.
  */
 export function sanitizeSchemaForGemini(schema: unknown): unknown {
   if (Array.isArray(schema)) {
@@ -30,7 +48,7 @@ export function sanitizeSchemaForGemini(schema: unknown): unknown {
 
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema)) {
-    if (key === 'additionalProperties' || key === '$schema') {
+    if (UNSUPPORTED_GEMINI_SCHEMA_KEYS.has(key)) {
       continue;
     }
     out[key] = sanitizeSchemaForGemini(value);
@@ -45,32 +63,71 @@ export class GeminiProviderAdapter implements IAIProvider {
 
   constructor(params: { apiKey: string; model: string }) {
     this.apiKey = params.apiKey;
-    this.model = params.model;
+    this.model = normalizeGeminiModelId(params.model);
   }
 
   private buildRequestBody(request: AIProviderCompletionRequest) {
     const systemMsg = request.messages.find((m) => m.role === 'system')?.content;
-    const contents = request.messages
-      .filter((m) => m.role !== 'system')
-      .map((m) => {
-        if (m.role === 'tool') {
-          return {
-            role: 'function',
-            parts: [
-              {
-                functionResponse: {
-                  name: m.toolName || 'tool',
-                  response: { content: m.content },
-                },
-              },
-            ],
-          };
+
+    type GeminiPart =
+      | { text: string }
+      | {
+          functionCall: { name: string; args: Record<string, unknown> };
+          thoughtSignature?: string;
         }
-        return {
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
-        };
-      });
+      | { functionResponse: { name: string; response: { content: string } } };
+
+    const contents: Array<{ role: 'user' | 'model'; parts: GeminiPart[] }> = [];
+
+    for (const m of request.messages) {
+      if (m.role === 'system') continue;
+
+      let role: 'user' | 'model';
+      const parts: GeminiPart[] = [];
+
+      if ((m.role as string) === 'tool' || (m.role as string) === 'function') {
+        role = 'user';
+        parts.push({
+          functionResponse: {
+            name: m.toolName || 'tool',
+            response: { content: m.content },
+          },
+        });
+      } else if (m.role === 'assistant') {
+        role = 'model';
+        if (m.content) {
+          parts.push({ text: m.content });
+        }
+        if (m.toolCalls && m.toolCalls.length > 0) {
+          for (let i = 0; i < m.toolCalls.length; i++) {
+            const tc = m.toolCalls[i];
+            const thoughtSignature =
+              tc.thoughtSignature ||
+              (i === 0 ? 'context_engineering_is_the_way_to_go' : undefined);
+            parts.push({
+              functionCall: {
+                name: tc.name,
+                args: tc.arguments ?? {},
+              },
+              ...(thoughtSignature ? { thoughtSignature } : {}),
+            });
+          }
+        }
+        if (parts.length === 0) {
+          parts.push({ text: '' });
+        }
+      } else {
+        role = 'user';
+        parts.push({ text: m.content });
+      }
+
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === role) {
+        prev.parts.push(...parts);
+      } else {
+        contents.push({ role, parts });
+      }
+    }
 
     const tools =
       request.tools && request.tools.length > 0
@@ -130,6 +187,9 @@ export class GeminiProviderAdapter implements IAIProvider {
         content?: {
           parts?: Array<{
             text?: string;
+            thought?: boolean;
+            thoughtSignature?: string;
+            thought_signature?: string;
             functionCall?: { name?: string; args?: Record<string, unknown> };
           }>;
         };
@@ -149,14 +209,22 @@ export class GeminiProviderAdapter implements IAIProvider {
 
     const textParts: string[] = [];
     const toolCalls: AIProviderCompletionResponse['toolCalls'] = [];
+    let pendingThoughtSignature: string | undefined;
 
     parts.forEach((p, idx) => {
-      if (p.text) textParts.push(p.text);
+      const partSig = p.thoughtSignature ?? p.thought_signature;
+      if (partSig && !p.functionCall) {
+        pendingThoughtSignature = partSig;
+      }
+      if (p.text && !p.thought) textParts.push(p.text);
       if (p.functionCall?.name) {
+        const thoughtSignature = partSig ?? pendingThoughtSignature;
+        pendingThoughtSignature = undefined;
         toolCalls.push({
           id: `gemini_tc_${Date.now()}_${idx}`,
           name: p.functionCall.name,
           arguments: p.functionCall.args ?? {},
+          ...(thoughtSignature ? { thoughtSignature } : {}),
         });
       }
     });
@@ -204,6 +272,7 @@ export class GeminiProviderAdapter implements IAIProvider {
     let buffer = '';
     let content = '';
     const toolCalls: AIProviderCompletionResponse['toolCalls'] = [];
+    let pendingThoughtSignature: string | undefined;
     let inputTokens = 0;
     let outputTokens = 0;
 
@@ -227,6 +296,9 @@ export class GeminiProviderAdapter implements IAIProvider {
               content?: {
                 parts?: Array<{
                   text?: string;
+                  thought?: boolean;
+                  thoughtSignature?: string;
+                  thought_signature?: string;
                   functionCall?: { name?: string; args?: Record<string, unknown> };
                 }>;
               };
@@ -247,15 +319,22 @@ export class GeminiProviderAdapter implements IAIProvider {
           const parts = parsed.candidates?.[0]?.content?.parts ?? [];
           for (let idx = 0; idx < parts.length; idx++) {
             const p = parts[idx];
-            if (p.text) {
+            const partSig = p.thoughtSignature ?? p.thought_signature;
+            if (partSig && !p.functionCall) {
+              pendingThoughtSignature = partSig;
+            }
+            if (p.text && !p.thought) {
               content += p.text;
               yield { type: 'content_delta', delta: p.text };
             }
             if (p.functionCall?.name) {
+              const thoughtSignature = partSig ?? pendingThoughtSignature;
+              pendingThoughtSignature = undefined;
               toolCalls.push({
                 id: `gemini_tc_${Date.now()}_${toolCalls.length}_${idx}`,
                 name: p.functionCall.name,
                 arguments: p.functionCall.args ?? {},
+                ...(thoughtSignature ? { thoughtSignature } : {}),
               });
             }
           }

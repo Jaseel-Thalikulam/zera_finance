@@ -101,20 +101,34 @@ const FALLBACK_GEMINI_CATALOG_ENTRY: AIProviderCatalogEntry = {
   provider: AIProviderType.GEMINI,
   label: 'Google Gemini',
   configured: true,
-  defaultModel: 'gemini-3.5-flash',
+  defaultModel: 'gemini-3.5-flash-lite',
   models: [
+    {
+      id: 'gemini-3.5-flash-lite',
+      label: 'Gemini 3.5 Flash Lite',
+      description: 'Fast, lightweight everyday financial Q&A',
+      supportsStreaming: true,
+      supportsTools: true,
+    },
     {
       id: 'gemini-3.5-flash',
       label: 'Gemini 3.5 Flash',
-      description: 'Fast multimodal reasoning',
+      description: 'Low-latency streaming and multimodal reasoning',
+      supportsStreaming: true,
+      supportsTools: true,
+    },
+    {
+      id: 'gemini-3.5-pro',
+      label: 'Gemini 3.5 Pro',
+      description: 'Deep multi-document financial reasoning',
       supportsStreaming: true,
       supportsTools: true,
     },
   ],
   voiceCapabilities: {
     supportsStt: true,
-    sttModels: ['gemini-3.5-flash'],
-    defaultSttModel: 'gemini-3.5-flash',
+    sttModels: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.5-pro'],
+    defaultSttModel: 'gemini-3.5-flash-lite',
     supportsTts: false,
     ttsModels: [],
     defaultTtsModel: null,
@@ -284,7 +298,7 @@ export default function AssistantPage() {
           } else {
             setCatalog([FALLBACK_GEMINI_CATALOG_ENTRY]);
             setSelectedProvider((prev) => prev || AIProviderType.GEMINI);
-            setSelectedModel((prev) => prev || 'gemini-3.5-flash');
+            setSelectedModel((prev) => prev || 'gemini-3.5-flash-lite');
             setError(getApiErrorMessage(statusJson, statusRes, 'Unable to load Zera model status'));
           }
 
@@ -298,7 +312,7 @@ export default function AssistantPage() {
           } catch (err) {
             setCatalog((prev) => (prev.length > 0 ? prev : [FALLBACK_GEMINI_CATALOG_ENTRY]));
             setSelectedProvider((prev) => prev || AIProviderType.GEMINI);
-            setSelectedModel((prev) => prev || 'gemini-3.5-flash');
+            setSelectedModel((prev) => prev || 'gemini-3.5-flash-lite');
             setError(err instanceof Error ? err.message : 'Unable to load Zera');
           } finally {
             setLoadingInit(false);

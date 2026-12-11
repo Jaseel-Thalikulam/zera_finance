@@ -63,6 +63,35 @@ const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
     });
   }
 
+  function sanitizeUpstreamErrorMessage(raw: string): string {
+    return raw
+      .replace(/key=[^&\s"']+/gi, 'key=[redacted]')
+      .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[redacted]')
+      .replace(/sk-[0-9A-Za-z_-]{10,}/g, '[redacted]')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 240);
+  }
+
+  async function extractUpstreamErrorDetail(response: Response): Promise<string | null> {
+    try {
+      const text = await response.clone().text();
+      if (!text.trim()) return null;
+      try {
+        const parsed = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
+        const rawMsg =
+          (typeof parsed.error === 'object' ? parsed.error?.message : parsed.error) ||
+          parsed.message ||
+          text;
+        return sanitizeUpstreamErrorMessage(String(rawMsg));
+      } catch {
+        return sanitizeUpstreamErrorMessage(text);
+      }
+    } catch {
+      return null;
+    }
+  }
+
   export async function classifyProviderHttpError(
     provider: AIProviderType,
     response: Response
@@ -83,12 +112,16 @@ const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
     }
 
     if (response.status === 400 || response.status === 404) {
+      const upstreamDetail = await extractUpstreamErrorDetail(response);
       return new BadRequestError(
-        `${provider} rejected the request or model configuration (HTTP ${response.status}).`,
+        upstreamDetail
+          ? `${provider} rejected the request or model configuration (HTTP ${response.status}): ${upstreamDetail}`
+          : `${provider} rejected the request or model configuration (HTTP ${response.status}).`,
         {
           source: 'PROVIDER_INVALID_REQUEST' satisfies ProviderErrorClassification,
           provider,
           status: response.status,
+          ...(upstreamDetail ? { upstreamMessage: upstreamDetail } : {}),
         }
       );
     }

@@ -10,7 +10,7 @@ import { ServiceUnavailableError, ValidationError } from '@/lib/errors/app-error
 import { ResponseMessages } from '@/lib/constants/messages';
 import { IAIProvider } from './ai-provider.interface';
 import { OpenAIProviderAdapter } from './openai.adapter';
-import { GeminiProviderAdapter } from './gemini.adapter';
+import { GeminiProviderAdapter, normalizeGeminiModelId } from './gemini.adapter';
 import { AIModelCatalog } from './model-catalog';
 import { getAIFileStorageStatus } from '@/modules/ai/files/s3-compatible-storage';
 import { getMalwareScannerStatus } from '@/modules/ai/files/webhook-malware-scanner';
@@ -48,7 +48,7 @@ export class AIProviderFactory {
 
     if (rawProvider === AIProviderType.GEMINI) {
       const apiKey = process.env.GEMINI_API_KEY?.trim();
-      const model = process.env.AI_MODEL?.trim() || 'gemini-3.5-flash';
+      const model = normalizeGeminiModelId(process.env.AI_MODEL?.trim() || 'gemini-3.5-flash-lite');
       if (!apiKey) {
         return {
           configured: false,
@@ -138,7 +138,7 @@ export class AIProviderFactory {
       }
       return new GeminiProviderAdapter({
         apiKey,
-        model: process.env.AI_MODEL?.trim() || 'gemini-3.5-flash',
+        model: normalizeGeminiModelId(process.env.AI_MODEL?.trim() || 'gemini-3.5-flash-lite'),
       });
     }
 

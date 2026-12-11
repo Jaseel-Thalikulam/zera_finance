@@ -157,4 +157,7 @@ export const config = {
   cron: {
     secret: env.CRON_SECRET,
   },
+  ai: {
+    defaultGeminiModel: 'gemini-3.5-flash-lite',
+  },
 } as const;

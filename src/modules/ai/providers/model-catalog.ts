@@ -8,6 +8,7 @@ import { BadRequestError, ServiceUnavailableError } from '@/lib/errors/app-error
 import type { AIVoiceCapabilities } from '@/modules/ai/voice/voice-provider.interface';
 import type { AIRealtimeCapabilities } from '@/modules/ai/realtime/realtime-voice.interface';
 import type { AIEmbeddingCapabilities } from '@/modules/ai/rag/rag.interface';
+import { normalizeGeminiModelId } from './gemini.adapter';
 
 export interface ApprovedAIModel {
   id: string;
@@ -90,8 +91,8 @@ const VOICE_CAPABILITIES: Record<
   },
   [AIProviderType.GEMINI]: {
     supportsStt: true,
-    sttModels: ['gemini-3.5-flash', 'gemini-3.5-flash-lite'],
-    defaultSttModel: 'gemini-3.5-flash',
+    sttModels: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.5-pro'],
+    defaultSttModel: 'gemini-3.5-flash-lite',
     supportsTts: false,
     ttsModels: [],
     defaultTtsModel: null,
@@ -126,6 +127,13 @@ const APPROVED_MODELS: Record<AIProviderType.OPENAI | AIProviderType.GEMINI, App
   ],
   [AIProviderType.GEMINI]: [
     {
+      id: 'gemini-3.5-flash-lite',
+      label: 'Gemini 3.5 Flash Lite',
+      description: 'Fast, lightweight everyday financial Q&A and low-latency streaming.',
+      supportsStreaming: true,
+      supportsTools: true,
+    },
+    {
       id: 'gemini-3.5-flash',
       label: 'Gemini 3.5 Flash',
       description: 'Low-latency streaming with strong spreadsheet and PDF synthesis.',
@@ -133,9 +141,9 @@ const APPROVED_MODELS: Record<AIProviderType.OPENAI | AIProviderType.GEMINI, App
       supportsTools: true,
     },
     {
-      id: 'gemini-3.5-flash-lite',
-      label: 'Gemini 3.5 Flash Lite',
-      description: 'Fast, lightweight everyday financial Q&A.',
+      id: 'gemini-3.5-pro',
+      label: 'Gemini 3.5 Pro',
+      description: 'Deep multi-document financial reasoning and complex planning.',
       supportsStreaming: true,
       supportsTools: true,
     },
@@ -169,7 +177,7 @@ export class AIModelCatalog {
         provider: AIProviderType.GEMINI,
         label: 'Google Gemini',
         configured: this.isProviderConfigured(AIProviderType.GEMINI),
-        defaultModel: 'gemini-3.5-flash',
+        defaultModel: 'gemini-3.5-flash-lite',
         models: APPROVED_MODELS[AIProviderType.GEMINI],
         voiceCapabilities: VOICE_CAPABILITIES[AIProviderType.GEMINI],
         realtimeCapabilities: REALTIME_CAPABILITIES[AIProviderType.GEMINI],
@@ -193,7 +201,9 @@ export class AIModelCatalog {
     }
 
     const approved = APPROVED_MODELS[provider];
-    const selectedModel = model?.trim() || approved[0].id;
+    const rawModel = model?.trim() || approved[0].id;
+    const selectedModel =
+      provider === AIProviderType.GEMINI ? normalizeGeminiModelId(rawModel) : rawModel;
     const isApproved = approved.some((m) => m.id === selectedModel);
     if (!isApproved) {
       throw new BadRequestError(
@@ -247,7 +257,9 @@ export class AIModelCatalog {
     const allowedModels = capability === 'stt' ? caps.sttModels : caps.ttsModels;
     const defaultModel =
       capability === 'stt' ? caps.defaultSttModel! : caps.defaultTtsModel!;
-    const selectedModel = requestedModel?.trim() || defaultModel;
+    const rawModel = requestedModel?.trim() || defaultModel;
+    const selectedModel =
+      provider === AIProviderType.GEMINI ? normalizeGeminiModelId(rawModel) : rawModel;
 
     if (!allowedModels.includes(selectedModel)) {
       throw new BadRequestError(

@@ -4,16 +4,19 @@
 
 import { AIProviderType } from '@/types/enums';
 
+export interface AIProviderToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  thoughtSignature?: string;
+}
+
 export interface AIProviderMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
   toolCallId?: string;
   toolName?: string;
-  toolCalls?: Array<{
-    id: string;
-    name: string;
-    arguments: Record<string, unknown>;
-  }>;
+  toolCalls?: AIProviderToolCall[];
 }
 
 export interface AIProviderToolSpec {
@@ -31,11 +34,7 @@ export interface AIProviderCompletionRequest {
 
 export interface AIProviderCompletionResponse {
   content: string;
-  toolCalls: Array<{
-    id: string;
-    name: string;
-    arguments: Record<string, unknown>;
-  }>;
+  toolCalls: AIProviderToolCall[];
   finishReason: 'stop' | 'tool_calls' | 'length' | 'unknown';
   usage: {
     inputTokens: number;
